@@ -23,7 +23,7 @@ func TestParseDeviceWordsAndFlags(t *testing.T) {
 		args          []string
 		cmd, dev, arg string
 	}{
-		{[]string{"phone", "tap", "Entrar", "--until", "Conversas"}, "tap", "phone", "Entrar"},
+		{[]string{"phone", "tap", "Entrar", "--until", "Pedidos"}, "tap", "phone", "Entrar"},
 		{[]string{"tap", "phone", "Entrar"}, "tap", "phone", "Entrar"},
 		{[]string{"emu", "ui"}, "ui", "emu", ""},
 		{[]string{"emu", "stop"}, "stop", "emu", ""},
@@ -47,8 +47,8 @@ func TestParseDeviceWordsAndFlags(t *testing.T) {
 		}
 	}
 	x := testCtx()
-	x.parse([]string{"tap", "Entrar", "--until", "Conversas", "--timeout=5s"})
-	if x.flags["until"] != "Conversas" || x.dur("timeout", 0).Seconds() != 5 {
+	x.parse([]string{"tap", "Entrar", "--until", "Pedidos", "--timeout=5s"})
+	if x.flags["until"] != "Pedidos" || x.dur("timeout", 0).Seconds() != 5 {
 		t.Errorf("flags %v", x.flags)
 	}
 	x = testCtx()

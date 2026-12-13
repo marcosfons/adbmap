@@ -42,12 +42,12 @@ const promptText = "- **`adbmap`**: Android phones, emulators and the app under 
 	"  - Flutter: `adbmap run` once, then `adbmap reload` after each Dart change (about a second).\n" +
 	"    Never `flutter build apk` + `adb install` to try a change; `adbmap run --rebuild` when native\n" +
 	"    files changed (it says so).\n" +
-	"  - Screen as text: `adbmap ui`. Act by what the screen says: `adbmap tap Entrar --until Conversas`,\n" +
+	"  - Screen as text: `adbmap ui`. Act by what the screen says: `adbmap tap Entrar --until Pedidos`,\n" +
 	"    `adbmap type 'ana@x.com' --into E-mail --clear`, `adbmap key back`. Each action waits and\n" +
 	"    prints what changed plus the app's warnings and errors: no sleep, no screenshot to check a tap.\n" +
 	"  - Look only when the look matters: `adbmap shot NAME` (small JPEG; Read the path it prints).\n" +
 	"  - Logs: `adbmap log` (new lines since your last call, stacks folded); never `adb logcat -c`.\n" +
-	"  - Data: `adbmap db` / `adbmap db chat \"SELECT ...\"`; traffic: `adbmap http on` then `adbmap http`;\n" +
+	"  - Data: `adbmap db` / `adbmap db shop \"SELECT ...\"`; traffic: `adbmap http on` then `adbmap http`;\n" +
 	"    `adbmap bench` for cpu, memory and jank.\n" +
 	"  - `adbmap app kill` (pushes still arrive), not force-stop. Exit 3: a person must act; ask them.\n"
 
