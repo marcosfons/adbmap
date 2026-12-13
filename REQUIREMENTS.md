@@ -17,10 +17,12 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
 
 ## Where it stands (0.1.0)
 
-- Built and tried on a phone (read only) and an emulator: the overview, device facts, app facts and
-  lifecycle, the screen as text with acting steps, screenshots, logs, app databases, benchmarks, Dart
-  HTTP and socket profiles, mitmproxy capture, emulators with snapshots, the held flutter run with hot
-  reload, builds and installs, disk and clean with a weekly schedule, the SDK report.
+- Every requirement marked done was run on an emulator (API 36) with a Flutter app and a Gradle app
+  on 2026-12-13; read-only ones on a phone too: the overview, device facts, app facts and lifecycle,
+  the screen as text with acting steps, screenshots, recordings and a viewer window, logs with
+  crashes and Flutter's error reports, app databases, benchmarks, Dart HTTP and socket profiles,
+  mitmproxy capture, emulators set up for tests and booted from a snapshot, the held flutter run with
+  hot reload, Gradle builds, installs, disk and clean with a weekly schedule, the SDK report, update.
 - Biggest gaps: leases between sessions (D3), the person's dialog (D5), touch detection (D4), network
   changes with a restore deadline (C1), notifications (C4), saved flows (A2).
 
@@ -37,14 +39,17 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
   a diff against the last reading.
 - **A6 [done]** Screenshots scaled to the logical width, JPEG, croppable to an element; full PNG on demand.
 - **A7 [done]** Answers capped, cut with a hint, ending with `(adbmap: N chars, read it whole)`.
-- **A8 [partial]** Typing that works on Flutter fields: one-call clear, the field under a label.
-  Improve: text outside ASCII goes through the Android CLI's selector `focused=true`, not yet tried.
+- **A8 [done]** Typing that works on Flutter fields: a field found by its label (the hint Flutter
+  sets, read from uiautomator once per screen position and cached), the field under a label,
+  one-call clear, text outside ASCII through the Android CLI (it replaces the field's text), typed
+  passwords shown as stars.
 - **A9 [done]** `adbmap help` on one screen, `adbmap prompt` for CLAUDE.md, typo hints for commands.
 
 ## 2. Devices
 
-- **D1 [partial]** Aliases in the config, the device word anywhere on the line, `emu` for the only
-  emulator, a model or serial fragment. Missing: remembered devices shown while disconnected.
+- **D1 [partial]** Aliases in the config, serials and AVD names anywhere on the line, a model or
+  serial fragment as the first word, `emu` for the only emulator; a word that matches several says
+  which. Missing: remembered devices shown while disconnected.
 - **D2 [done]** The device from the line, the project, the config's default, or the only one connected.
 - **D3 [missing]** Leases: a session claims a device; others see who holds it; destructive verbs refuse
   on a device another session holds.
@@ -55,16 +60,21 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
   agent to stop.
 - **D7 [done]** Device facts in one call: memory, swap, pressure (CPU, memory, IO), cores and clocks,
   storage type, vendor, eMMC wear and pre-EOL, SD cards with free space and speed class when exposed,
-  write speed, battery, thermal state, display and font scale, network, top processes, warnings.
+  write speed, battery, thermal state, display and font scale, network, top processes, logcat's
+  buffer size, warnings.
 
 ## 3. The app loop
 
 - **F1 [done]** `run` holds `flutter run` (FIFO stdin, pid file); `reload` and `restart` in about a
-  second with the compiler's errors; `stop`; `runs`. Native changes since the app became ready are said.
-- **F2 [done]** `install` skips an identical APK (on-device hash), else a delta through the Android CLI,
-  else adb's streamed install; a signing mismatch says how to reinstall.
-- **F3 [done]** `build` for the device's ABI only, skipped when no source changed, under `nice`, one at a
-  time across sessions. Gradle apps: `-Pandroid.injected.build.abi`.
+  second with the compiler's errors; `stop`; `runs`. Native changes since the app became ready are
+  said. Flutter's error reports, which reach only flutter run's console, are shown by the step that
+  caused them.
+- **F2 [done]** `install` skips an identical APK (on-device hash), else a delta through the Android
+  CLI, else adb's streamed install; a signing mismatch says how to reinstall; refused while flutter
+  run holds the app on that device.
+- **F3 [done]** `build` for the device's ABI only, skipped when no source changed, under `nice`, one
+  at a time across sessions. Gradle apps: `-Pandroid.injected.build.abi`, the APK taken from outputs or
+  intermediates (AGP 9), so `run` builds, installs and starts a Kotlin change in under 3 seconds.
 - **F4 [partial]** From the running app: Dart HTTP and socket profiles. Missing: the semantics tree and
   runtime errors from the VM service.
 - **F5 [done]** `app kill` (background, then what the system does: pushes still arrive), `force-stop`
@@ -77,7 +87,10 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
   folded, repeats collapsed, level and pattern filters, new lines since the last call. Never `logcat -c`.
 - **L2 [partial]** Crashes, ANRs, deaths and kills listed first. Missing: tombstones and dropbox entries.
 - **L3 [missing]** The app's own log files pulled by name.
-- **L4 [partial]** Screenshots in a dated folder per device. Missing: recordings, the report table.
+- **L4 [partial]** Screenshots and mp4 recordings (`record`, scrcpy) in a dated folder per device.
+  Missing: the report table.
+- **L5 [done]** `watch`: a scrcpy window on any device, headless emulators included, view only on
+  request, closed by `watch stop`.
 
 ## 5. Data, traffic, performance
 
@@ -87,9 +100,10 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
 - **B2 [done]** `bench`: CPU per core and device, RSS, threads, PSS by heap, frames and jank
   percentiles, network bytes, storage, the emulator's host footprint.
 - **N1 [done]** `net on|off|list|show`: mitmproxy with an addon writing one JSON line per HTTP exchange
-  and WebSocket message, credentials masked; CA in the emulator's system store (API 34+ included).
-  Phones: the proxy only, with what it cannot see said. Improve: Chrome keeps its own root store and
-  refuses the CA (seen as NET::ERR_CERT_AUTHORITY_INVALID); a user-store copy would cover it.
+  and WebSocket message, credentials masked; CA in the emulator's system store (API 34+ included),
+  after which adbd goes back to non-root, as the Android CLI's screen reader needs. Phones: the proxy
+  only, with what it cannot see said. Improve: Chrome keeps its own root store and refuses the CA
+  (seen as NET::ERR_CERT_AUTHORITY_INVALID); a user-store copy would cover it.
 - **N2 [done]** `http on|off|list|show|sockets`: dart:io's HTTP and socket profiles of a held run.
 
 ## 6. Device conditions
@@ -105,8 +119,12 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
 
 - **E1 [done]** `emu create` from the config's spec (display in dp, RAM, cores, persistent userdata).
 - **E2 [done]** Named snapshots (save, load, list, rm), `up --snapshot NAME` that never saves over it,
-  and the boot kind read from the emulator's log.
-- **E3 [done]** Headless by default with the host GPU passed explicitly; `--window` on request.
+  and the boot kind read from the emulator's log. `up` boots from the config's snapshot (`ready`); a
+  cold boot sets the guest up for tests (animations off, awake, no verifier, autofill or spell
+  checker, keyboard shown, 16 MB log buffer) and saves it; quickboot is never saved on exit.
+- **E3 [done]** Headless by default with the host GPU passed explicitly; `--window` on request; extra
+  emulator flags after `--`, never saved into the snapshot. Guest ANGLE was measured and left off
+  (docs/emulators.md).
 - **E4 [partial]** A free-memory check before each start; several emulators on their own ports.
   Missing: stopping an idle emulator nobody uses.
 - **E5 [done]** The emulator's host footprint and CPU in the overview and `emu`.
@@ -121,6 +139,9 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
 - **T3 [done]** `clean --schedule weekly|off`: a launchd agent on macOS, a crontab line elsewhere.
 - **K1 [done]** `sdk`: installed packages and updates (a day's cache), the Android CLI and Studio
   versions with the newer ones out; `sdk update`.
+- **K2 [done]** `update`: the newest release in place (a clone pulls and builds, a `go install` binary
+  installs the tag and prunes Go's module cache); a daily background check ends one answer a day with
+  the news; agent files holding an older `adbmap prompt` are named once a day.
 
 ## 9. Safety and privacy
 

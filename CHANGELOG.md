@@ -16,5 +16,10 @@ All notable changes to adbmap. Versions follow [Semantic Versioning](https://sem
   skipped when nothing changed, installs that are skipped or sent as a delta.
 - `log`, `db`, `bench`, `net` (mitmproxy with HTTP and WebSocket messages), `http` (Dart's HTTP and
   socket profiles).
-- Emulators: `emu list|up|down|snap|create|rm`, headless with the host GPU, named snapshots.
+- `watch` (a scrcpy window for the person, headless emulators included) and `record` (an mp4 of the
+  screen).
+- Emulators: `emu list|up|down|snap|create|rm`, headless with the host GPU; `up` boots from a `ready`
+  snapshot that a cold boot sets up for tests and saves, and never saves quickboot on exit.
 - Storage: `disk`, `clean` with a weekly schedule, and `sdk`.
+- `update`, with a daily background check for a new release and for older copies of `adbmap prompt`
+  in agent files.

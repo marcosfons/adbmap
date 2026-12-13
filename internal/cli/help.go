@@ -47,6 +47,7 @@ const promptVersion = 1
 var promptText = "- **`adbmap`**: Android phones, emulators and the app under test, one call per step. Read its\n" +
 	"  whole output (it is sized, ends with \"read it whole\"); never pipe it into head, tail or grep.\n" +
 	"  - Start with `adbmap` (devices, their memory and storage, emulators, runs); `adbmap dev DEV` for one.\n" +
+	"  - Emulator: `adbmap emu up` (about 3 s, set up for tests); `adbmap watch` opens a window for the person.\n" +
 	"  - Flutter: `adbmap run` once, then `adbmap reload` after each Dart change (about a second).\n" +
 	"    Never `flutter build apk` + `adb install` to try a change; `adbmap run --rebuild` when native\n" +
 	"    files changed (it says so).\n" +

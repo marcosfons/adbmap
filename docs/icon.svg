@@ -1,1 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="28" fill="#1f2a37"/><rect x="38" y="16" width="52" height="96" rx="10" fill="#3ddc84"/><rect x="44" y="26" width="40" height="70" rx="3" fill="#1f2a37"/><path d="M50 40h28M50 52h20M50 64h24M50 76h14" stroke="#3ddc84" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="104" r="4" fill="#1f2a37"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- adbmap icon: a glowing map pin whose route ends in a tap on a phone.
+       Same language as dbmap's, wagrep's and drake's icons: near-black squircle body, one
+       glowing gradient mark, quiet grey outlines. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26262b"/>
+      <stop offset="1" stop-color="#0b0b0d"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b9f7cf"/>
+      <stop offset="0.55" stop-color="#3ddc84"/>
+      <stop offset="1" stop-color="#16a35a"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="34"/>
+    </filter>
+    <filter id="soft" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)" filter="url(#shadow)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="url(#rim)" stroke-width="6"/>
+
+  <!-- the phone: a grey outline with its speaker slot -->
+  <rect x="500" y="286" width="290" height="530" rx="58" fill="none" stroke="#5f5f66" stroke-width="30"/>
+  <path d="M610 344 H680" fill="none" stroke="#3d3d43" stroke-width="22" stroke-linecap="round"/>
+  <path d="M560 744 H730" fill="none" stroke="#3d3d43" stroke-width="22" stroke-linecap="round"/>
+
+  <!-- the tap on its screen -->
+  <circle cx="645" cy="560" r="60" fill="#3ddc84" opacity="0.35" filter="url(#soft)"/>
+  <circle cx="645" cy="560" r="54" fill="none" stroke="url(#mark)" stroke-width="18"/>
+  <circle cx="645" cy="560" r="18" fill="url(#mark)"/>
+
+  <!-- the route from the pin to the tap -->
+  <path d="M352 600 C352 690 470 690 576 600" fill="none" stroke="url(#mark)" stroke-width="22"
+        stroke-linecap="round" stroke-dasharray="2 44" opacity="0.9"/>
+
+  <!-- glow behind the pin -->
+  <g filter="url(#glow)" opacity="0.6">
+    <path d="M352 560 C290 486 230 420 230 344 A122 122 0 1 1 474 344 C474 420 414 486 352 560 Z" fill="#3ddc84"/>
+  </g>
+
+  <!-- the pin -->
+  <path d="M352 560 C290 486 230 420 230 344 A122 122 0 1 1 474 344 C474 420 414 486 352 560 Z"
+        fill="url(#mark)"/>
+  <circle cx="352" cy="340" r="46" fill="#0f1116"/>
+  <path d="M268 300 A96 96 0 0 1 340 238" fill="none" stroke="#ffffff" stroke-opacity="0.5"
+        stroke-width="16" stroke-linecap="round"/>
+</svg>
