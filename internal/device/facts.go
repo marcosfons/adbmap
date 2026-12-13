@@ -2,6 +2,7 @@ package device
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,6 +38,7 @@ type Facts struct {
 	Uptime                                     time.Duration
 	Airplane, Wifi                             string
 	Focus                                      string
+	LogBuffer                                  int64 // bytes of logcat's main ring buffer
 	Took                                       time.Duration
 }
 
@@ -96,6 +98,7 @@ echo "## diskstats"; dumpsys diskstats 2>/dev/null | grep -E '^(Latency|Recent D
 echo "## top"; ps -A -o RSS=,NAME= 2>/dev/null | sort -rn | head -8
 echo "## focus"; dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window'
 echo "## kernel"; uname -r
+echo "## logbuf"; logcat -g -b main 2>/dev/null | head -1
 echo "## mmcinfo"; for b in mmcblk0 mmcblk1; do [ -e /sys/block/$b/device ] && echo "$b|$(cat /sys/block/$b/device/manfid 2>/dev/null)|$(cat /sys/block/$b/device/oemid 2>/dev/null)|$(cat /sys/block/$b/device/date 2>/dev/null)|$(cat /sys/block/$b/device/ssr 2>/dev/null | cut -c1-32)"; done
 `
 	}
@@ -322,6 +325,10 @@ func Parse(s map[string]string) *Facts {
 		}
 	}
 	f.Kernel = strings.TrimSpace(s["kernel"])
+	if m := reLogBuf.FindStringSubmatch(s["logbuf"]); m != nil {
+		n, _ := strconv.ParseInt(m[1], 10, 64)
+		f.LogBuffer = n << map[string]uint{"B": 0, "KiB": 10, "MiB": 20, "GiB": 30}[m[2]]
+	}
 	for _, line := range strings.Split(s["mmcinfo"], "\n") {
 		p := strings.Split(line, "|")
 		if len(p) < 5 || p[0] != "mmcblk1" {
@@ -372,6 +379,8 @@ func (f *Facts) Line() string {
 	return strings.Join(b, " - ")
 }
 
+var reLogBuf = regexp.MustCompile(`ring buffer is (\d+) ?(B|KiB|MiB|GiB)`)
+
 func (f *Facts) Warnings() []string {
 	var w []string
 	if f.MemTotal > 0 && f.MemAvail < f.MemTotal/8 {
@@ -382,6 +391,9 @@ func (f *Facts) Warnings() []string {
 	}
 	if f.DataTotal > 0 && f.DataFree < f.DataTotal/10 {
 		w = append(w, fmt.Sprintf("storage %d%% used: installs, databases and caches may fail", 100*(f.DataTotal-f.DataFree)/f.DataTotal))
+	}
+	if f.LogBuffer > 0 && f.LogBuffer < 1<<20 {
+		w = append(w, fmt.Sprintf("logcat keeps only %s: lines roll off between calls (Developer options > Logger buffer sizes; adbmap sets 16M on emulators)", render.Bytes(f.LogBuffer)))
 	}
 	if f.PSICPU >= 20 {
 		w = append(w, fmt.Sprintf("cpu pressure %.0f%%: timings will be slow", f.PSICPU))

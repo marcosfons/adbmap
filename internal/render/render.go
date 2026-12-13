@@ -12,6 +12,7 @@ type Out struct {
 	b    strings.Builder
 	Max  int
 	Hint string
+	Tail string // printed after any cut, so it is never lost to one
 }
 
 func (o *Out) P(format string, a ...any) {
@@ -85,6 +86,9 @@ func (o *Out) Flush(w io.Writer) {
 	}
 	if s != "" && !strings.HasSuffix(s, "\n") {
 		s += "\n"
+	}
+	if o.Tail != "" {
+		s += o.Tail + "\n"
 	}
 	fmt.Fprintf(w, "%s(adbmap: %s, read it whole)\n", s, Size(len(s)))
 }

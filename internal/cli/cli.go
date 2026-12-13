@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/marcosfons/adbmap/internal/adb"
+	"github.com/marcosfons/adbmap/internal/app"
 	"github.com/marcosfons/adbmap/internal/config"
 	"github.com/marcosfons/adbmap/internal/device"
+	"github.com/marcosfons/adbmap/internal/emu"
 	"github.com/marcosfons/adbmap/internal/host"
 	"github.com/marcosfons/adbmap/internal/render"
 	"github.com/marcosfons/adbmap/internal/screen"
@@ -36,7 +38,8 @@ func blocked(what, why, fix string) error {
 
 var valueFlags = map[string]bool{"d": true, "s": true, "p": true, "since": true, "until": true, "gone": true, "into": true,
 	"timeout": true, "secs": true, "every": true, "width": true, "crop": true, "port": true, "snapshot": true, "g": true,
-	"l": true, "n": true, "nth": true, "quality": true, "max": true, "log": true, "schedule": true, "image": true, "name": true}
+	"l": true, "n": true, "nth": true, "quality": true, "max": true, "log": true, "schedule": true, "image": true, "name": true,
+	"size": true, "fps": true, "for": true}
 
 type ctx struct {
 	cmd     string
@@ -52,6 +55,15 @@ type ctx struct {
 	devs    []adb.Device
 	cwd     string
 	stdin   io.Reader
+	avds    map[string]string
+	runLogs map[string]int64 // held run log sizes when this call started, by serial
+}
+
+func (c *ctx) avdSerials() map[string]string {
+	if c.avds == nil {
+		c.avds = emu.AVDSerials(c.adb)
+	}
+	return c.avds
 }
 
 type command struct {
@@ -82,6 +94,8 @@ func init() {
 		"swipe":   {cmdSwipe, true},
 		"wait":    {cmdWait, true},
 		"shot":    {cmdShot, true},
+		"watch":   {cmdWatch, true},
+		"record":  {cmdRecord, true},
 		"log":     {cmdLog, true},
 		"db":      {cmdDB, true},
 		"bench":   {cmdBench, true},
@@ -94,6 +108,7 @@ func init() {
 		"prompt":  {cmdPrompt, false},
 		"help":    {cmdHelp, false},
 		"version": {cmdVersion, false},
+		"update":  {cmdUpdate, false},
 	}
 }
 
@@ -118,6 +133,12 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return c.finish(stdout, err)
 	}
+	c.runLogs = map[string]int64{}
+	for _, s := range app.Sessions(c.paths.State) {
+		if fi, err := os.Stat(s.Log); err == nil {
+			c.runLogs[s.Serial] = fi.Size()
+		}
+	}
 	return c.finish(stdout, commands[c.cmd].run(c))
 }
 
@@ -137,6 +158,15 @@ func (c *ctx) finish(w io.Writer, err error) int {
 		if code == 2 {
 			c.out.P("help: adbmap help")
 		}
+	}
+	if c.cmd != "update" && c.cmd != "version" && c.cmd != "prompt" {
+		var notes []string
+		for _, n := range []string{c.updateNote(), c.promptNote()} {
+			if n != "" {
+				notes = append(notes, n)
+			}
+		}
+		c.out.Tail = strings.Join(notes, "\n")
 	}
 	c.out.Flush(w)
 	return code
@@ -183,7 +213,7 @@ func (c *ctx) parse(args []string) error {
 	if pos[0] == "emu" && len(pos) > 1 && !emuVerbs[pos[1]] && pos[1] != "emu" {
 		if _, ok := commands[pos[1]]; ok {
 			c.devWord, c.cmd, pos = "emu", pos[1], pos[2:]
-			if len(pos) > 0 && c.isDeviceWord(pos[0]) {
+			if len(pos) > 0 && c.isDeviceWord(pos[0], false) {
 				c.devWord, pos = pos[0], pos[1:]
 			}
 			c.args = pos
@@ -192,7 +222,7 @@ func (c *ctx) parse(args []string) error {
 	}
 	if _, ok := commands[pos[0]]; ok {
 		c.cmd, pos = pos[0], pos[1:]
-	} else if c.isDeviceWord(pos[0]) {
+	} else if c.isDeviceWord(pos[0], true) {
 		c.devWord = pos[0]
 		pos = pos[1:]
 		if len(pos) > 0 {
@@ -207,14 +237,16 @@ func (c *ctx) parse(args []string) error {
 	} else {
 		return usage("unknown command %q%s", pos[0], didYouMean(pos[0]))
 	}
-	if c.devWord == "" && len(pos) > 0 && commands[c.cmd].device && c.isDeviceWord(pos[0]) {
+	if c.devWord == "" && len(pos) > 0 && commands[c.cmd].device && c.isDeviceWord(pos[0], false) {
 		c.devWord, pos = pos[0], pos[1:]
 	}
 	c.args = pos
 	return nil
 }
 
-func (c *ctx) isDeviceWord(w string) bool {
+// isDeviceWord accepts aliases, serials and running AVD names anywhere; a fragment of a serial or
+// model only as the first word, where it cannot be an argument.
+func (c *ctx) isDeviceWord(w string, first bool) bool {
 	if _, ok := c.cfg.Devices[w]; ok {
 		return true
 	}
@@ -226,7 +258,10 @@ func (c *ctx) isDeviceWord(w string) bool {
 			return true
 		}
 	}
-	return false
+	if c.avdSerials()[w] != "" {
+		return true
+	}
+	return first && len(c.candidates(w)) > 0
 }
 
 func (c *ctx) devices() []adb.Device {
@@ -251,6 +286,13 @@ func (c *ctx) alias(serial string) string {
 func (c *ctx) name(serial string) string {
 	if a := c.alias(serial); a != "" {
 		return a + " (" + serial + ")"
+	}
+	if strings.HasPrefix(serial, "emulator-") {
+		for avd, s := range c.avdSerials() {
+			if s == serial {
+				return serial + " (" + avd + ")"
+			}
+		}
 	}
 	return serial
 }
@@ -277,6 +319,13 @@ func (c *ctx) device() (adb.Client, error) {
 			if devs[i].Serial == serial {
 				pick = &devs[i]
 			}
+		}
+		if m := c.candidates(want); pick == nil && len(m) > 1 {
+			var names []string
+			for _, s := range m {
+				names = append(names, c.name(s))
+			}
+			return adb.Client{}, usage("%q matches %d devices: %s; name one by alias, serial or AVD name", want, len(m), strings.Join(names, ", "))
 		}
 		if pick == nil {
 			target := want
@@ -316,13 +365,25 @@ func (c *ctx) device() (adb.Client, error) {
 }
 
 func (c *ctx) resolve(w string) string {
+	if m := c.candidates(w); len(m) == 1 {
+		return m[0]
+	}
+	return ""
+}
+
+// candidates lists the serials a device word can mean: an alias, a serial, a fragment of a serial
+// or model, an AVD name, or emu for any emulator.
+func (c *ctx) candidates(w string) []string {
 	if s, ok := c.cfg.Devices[w]; ok {
-		return s
+		return []string{s}
 	}
 	for _, d := range c.devices() {
 		if d.Serial == w {
-			return w
+			return []string{w}
 		}
+	}
+	if s := c.avdSerials()[w]; s != "" {
+		return []string{s}
 	}
 	low := strings.ToLower(w)
 	var hits []string
@@ -331,20 +392,14 @@ func (c *ctx) resolve(w string) string {
 			hits = append(hits, d.Serial)
 		}
 	}
-	if len(hits) == 1 {
-		return hits[0]
-	}
 	if (low == "emu" || low == "emulator") && len(hits) == 0 {
 		for _, d := range c.devices() {
 			if d.Transport == "emulator" {
 				hits = append(hits, d.Serial)
 			}
 		}
-		if len(hits) == 1 {
-			return hits[0]
-		}
 	}
-	return ""
+	return hits
 }
 
 // pkg picks the app: -p, the project's package, the project's application id with the suffix

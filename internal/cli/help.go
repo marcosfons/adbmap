@@ -1,5 +1,7 @@
 package cli
 
+import "strconv"
+
 const helpText = `adbmap: Android phones, emulators and apps for agents, one call per step.
 Device: an alias, serial or model word anywhere (adbmap phone ui), -d DEV, or the only one connected.
 App: -p PACKAGE, else the project in this folder, else the app in front.
@@ -14,6 +16,8 @@ screen    ui                         the screen as text: #N kind "label" id @x,y
           key back|home|enter|...    swipe up|down|left|right [--on T] [--times N]
           wait TEXT [--gone] | wait --log REGEX    [--timeout 15s]
           shot [NAME] [--full] [--crop T|x,y,w,h] [--width N]   JPEG scaled for a model; Read the path
+          watch [--view-only] [--top] | watch stop   a scrcpy window for the person (headless emulators too)
+          record [NAME] [--for 30s] | record stop   an mp4 of the screen, no window
           every action waits (--until TEXT, --gone TEXT, or until the screen settles), then prints
           what changed and the app's warnings and errors from the step
 app loop  run [--rebuild] [-- flutter args]   holds flutter run (Gradle apps: build, install, start)
@@ -26,17 +30,21 @@ data      db [PKG] [NAME] ["SELECT ..."]     app SQLite files: list, describe, q
 network   net on|off|list|show ID [--ws] [-g RE]   mitmproxy: HTTP and WebSocket messages
           http on|off|list|show ID|sockets         Dart's own HTTP profile of a held flutter run
 emulators emu [list|up [AVD]|down|snap list|save N|load N|rm N|create|rm AVD --yes]
-          up: --window --cold --wipe --snapshot NAME --force (headless with host GPU by default)
+          up: --window --cold --wipe --snapshot NAME --force (headless, host GPU, boots from "ready";
+          a cold boot is set up for tests: animations off, awake, 16M log buffer, and saved as "ready")
 storage   disk [CATEGORY] [--fresh]          what Android work keeps on disk, and what is unused
           clean [CATEGORY] [--yes] [--caches] [--schedule weekly|off]
           sdk [--refresh] | sdk update [ID]  packages, updates, Android CLI and Studio versions
-other     config | prompt | version | --max N (answer size)
+other     config | prompt | version | update (newest release, in place) | --max N (answer size)
 
 Exit 3 means a person must act (plug in, unlock, allow debugging): stop and ask them.
 Output is sized and ends with "(adbmap: N chars, read it whole)": no head, tail or grep needed.
 `
 
-const promptText = "- **`adbmap`**: Android phones, emulators and the app under test, one call per step. Read its\n" +
+// promptVersion goes up whenever promptText changes, so a copy in an agent file can be told stale.
+const promptVersion = 1
+
+var promptText = "- **`adbmap`**: Android phones, emulators and the app under test, one call per step. Read its\n" +
 	"  whole output (it is sized, ends with \"read it whole\"); never pipe it into head, tail or grep.\n" +
 	"  - Start with `adbmap` (devices, their memory and storage, emulators, runs); `adbmap dev DEV` for one.\n" +
 	"  - Flutter: `adbmap run` once, then `adbmap reload` after each Dart change (about a second).\n" +
@@ -49,7 +57,8 @@ const promptText = "- **`adbmap`**: Android phones, emulators and the app under 
 	"  - Logs: `adbmap log` (new lines since your last call, stacks folded); never `adb logcat -c`.\n" +
 	"  - Data: `adbmap db` / `adbmap db shop \"SELECT ...\"`; traffic: `adbmap http on` then `adbmap http`;\n" +
 	"    `adbmap bench` for cpu, memory and jank.\n" +
-	"  - `adbmap app kill` (pushes still arrive), not force-stop. Exit 3: a person must act; ask them.\n"
+	"  - `adbmap app kill` (pushes still arrive), not force-stop. Exit 3: a person must act; ask them.\n" +
+	"  <!-- adbmap prompt " + strconv.Itoa(promptVersion) + ": adbmap prompt prints the current one -->\n"
 
 func cmdHelp(c *ctx) error {
 	c.out.Raw(helpText)

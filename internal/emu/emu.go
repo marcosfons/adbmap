@@ -102,6 +102,29 @@ func List(adbBin string) (avds []*AVD, orphans []string) {
 
 var reQemu = regexp.MustCompile(`qemu-system-\S+ .*-avd (\S+)`)
 
+// AVDSerials maps each running AVD to its adb serial, without the footprint RunningAll measures.
+func AVDSerials(adbBin string) map[string]string {
+	m := map[string]string{}
+	var ports map[string]int
+	for _, p := range host.Procs(regexp.MustCompile(`qemu-system-`)) {
+		q := reQemu.FindStringSubmatch(p.Command)
+		if q == nil {
+			continue
+		}
+		if pm := regexp.MustCompile(`-port (\d+)`).FindStringSubmatch(p.Command); pm != nil {
+			m[q[1]] = "emulator-" + pm[1]
+			continue
+		}
+		if ports == nil {
+			ports = consolePorts(adbBin)
+		}
+		if ports[q[1]] != 0 {
+			m[q[1]] = fmt.Sprintf("emulator-%d", ports[q[1]])
+		}
+	}
+	return m
+}
+
 func RunningAll(adbBin string) []Running {
 	var rs []Running
 	for _, p := range host.Procs(regexp.MustCompile(`qemu-system-`)) {
@@ -148,6 +171,7 @@ type UpOptions struct {
 	Snapshot                  string
 	Port                      int
 	ReadOnly                  bool // the emulator refuses a second instance of an AVD without it
+	Extra                     []string
 }
 
 type UpResult struct {
@@ -155,6 +179,7 @@ type UpResult struct {
 	Took     time.Duration
 	Boot     string
 	Log      string
+	Setup    string
 	Warnings []string
 }
 
@@ -179,17 +204,25 @@ func Up(sdk, adbBin, stateDir string, a *AVD, cfg config.Emulator, o UpOptions) 
 	if !o.Window {
 		args = append(args, "-no-window")
 	}
+	if o.Snapshot == "" && !o.Cold && !o.Wipe && cfg.Snapshot != "none" && a.HasSnapshot(cfg.Snapshot) {
+		o.Snapshot = cfg.Snapshot
+	}
+	// Saving quickboot on exit writes the whole guest RAM to disk and slows every shutdown.
+	args = append(args, "-no-snapshot-save")
 	switch {
 	case o.Wipe:
 		args = append(args, "-wipe-data", "-no-snapshot-load")
 	case o.Cold:
 		args = append(args, "-no-snapshot-load")
 	case o.Snapshot != "":
-		args = append(args, "-snapshot", o.Snapshot, "-no-snapshot-save")
+		args = append(args, "-snapshot", o.Snapshot)
+	default:
+		args = append(args, "-no-snapshot-load")
 	}
 	if o.ReadOnly {
 		args = append(args, "-read-only")
 	}
+	args = append(args, o.Extra...)
 	log := filepath.Join(stateDir, "emulator", a.Name+"-"+strconv.Itoa(port)+".log")
 	os.MkdirAll(filepath.Dir(log), 0o755)
 	lf, err := os.Create(log)
@@ -224,7 +257,75 @@ func Up(sdk, adbBin, stateDir string, a *AVD, cfg config.Emulator, o UpOptions) 
 	}
 	r := &UpResult{Serial: serial, Took: time.Since(start), Log: log}
 	r.Boot, r.Warnings = bootKind(log, o)
+	if t, err := Prepare(c, cfg); err != nil {
+		r.Warnings = append(r.Warnings, "setup for tests: "+err.Error())
+	} else if t > 0 {
+		r.Setup = fmt.Sprintf("set up for tests in %s", t.Round(100*time.Millisecond))
+		// A snapshot only loads with the GPU mode and flags it was saved with: a boot with extra
+		// flags, or an asked-for cold boot while the snapshot exists, leaves it as it is.
+		loaded := strings.HasPrefix(r.Boot, "snapshot")
+		save := cfg.Snapshot != "none" && !o.ReadOnly && len(o.Extra) == 0 &&
+			(loaded && o.Snapshot == cfg.Snapshot || !loaded && (!o.Cold || !a.HasSnapshot(cfg.Snapshot)))
+		if save {
+			st := time.Now()
+			if _, err := Snap(adbBin, serial, "save", cfg.Snapshot); err != nil {
+				r.Warnings = append(r.Warnings, "snapshot save: "+err.Error())
+			} else {
+				r.Setup += fmt.Sprintf(", saved as snapshot %s in %s: the next emu up boots from it", cfg.Snapshot, time.Since(st).Round(100*time.Millisecond))
+			}
+		}
+	}
 	return r, nil
+}
+
+// prepared marks a guest already set up; debug.* properties are writable by the shell and live in
+// RAM, so a snapshot keeps the mark and a cold boot clears it.
+const prepared = "debug.adbmap.prepared"
+
+// Prepare sets a booted emulator up for tests once per guest: screen awake and unlocked, the
+// keyboard shown as on a phone, no install verification, autofill or spell checker popups, a
+// logcat buffer that holds minutes of lines, and animations off unless the config keeps them.
+func Prepare(c adb.Client, cfg config.Emulator) (time.Duration, error) {
+	out, err := c.Shell(5*time.Second, "getprop "+prepared)
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(out) == "1" {
+		return 0, nil
+	}
+	start := time.Now()
+	s := []string{
+		"svc power stayon true",
+		"settings put system screen_off_timeout 2147483647",
+		"locksettings set-disabled true",
+		"input keyevent KEYCODE_WAKEUP",
+		"wm dismiss-keyguard",
+		"settings put global package_verifier_enable 0",
+		"settings put global verifier_verify_adb_installs 0",
+		"settings put secure show_ime_with_hard_keyboard 1",
+		"settings put secure spell_checker_enabled 0",
+		"settings put secure autofill_service null",
+		"logcat -G " + cfg.LogBuffer,
+	}
+	if !cfg.Animations {
+		for _, k := range []string{"window_animation_scale", "transition_animation_scale", "animator_duration_scale"} {
+			s = append(s, "settings put global "+k+" 0")
+		}
+	}
+	s = append(s, "setprop "+prepared+" 1")
+	if out, err := c.Shell(60*time.Second, strings.Join(s, " >/dev/null 2>&1; ")); err != nil {
+		return 0, fmt.Errorf("%v: %s", err, strings.TrimSpace(out))
+	}
+	return time.Since(start), nil
+}
+
+func (a *AVD) HasSnapshot(name string) bool {
+	for _, s := range a.Snapshots {
+		if s.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // The emulator falls back to a cold boot without failing when a snapshot does not load; only
@@ -258,7 +359,7 @@ func bootKind(log string, o UpOptions) (string, []string) {
 	return kind, warn
 }
 
-// emu kill saves the quickboot snapshot (unless booted with -no-snapshot-save), which takes seconds.
+// emu kill saves the quickboot snapshot unless booted with -no-snapshot-save, which takes seconds.
 func Down(adbBin, serial string, pid int) (time.Duration, error) {
 	start := time.Now()
 	adb.Client{Adb: adbBin, Serial: serial}.Run(10*time.Second, "emu", "kill")

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -266,4 +267,48 @@ func readFrom(p string, off int64) string {
 	b := make([]byte, 1<<20)
 	n, _ := f.Read(b)
 	return string(b[:n])
+}
+
+// ErrorsSince returns the Flutter error blocks written to a held run's log after offset, each cut
+// to its title, message and the app's own frames: flutter run prints them to its console only,
+// never to logcat.
+func ErrorsSince(log string, offset int64) []string {
+	f, err := os.Open(log)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, 0); err != nil {
+		return nil
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, 4<<20))
+	var out []string
+	var cur []string
+	in, frames := false, 0
+	for _, line := range strings.Split(string(b), "\n") {
+		t := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(t, "══╡"):
+			in, frames = true, 0
+			cur = []string{strings.Trim(t, "═╡╞ ")}
+		case strings.HasPrefix(t, "Another exception was thrown:"):
+			out = append(out, t)
+		case !in:
+		case strings.HasPrefix(t, "════"):
+			in = false
+			out = append(out, strings.Join(cur, "\n  "))
+		case strings.HasPrefix(t, "#"):
+			if frames < 3 && !strings.Contains(t, "package:flutter/") && !strings.Contains(t, "(dart:") && !strings.Contains(t, "package:material_ui/") {
+				cur = append(cur, t)
+				frames++
+			}
+		case t == "" || strings.HasPrefix(t, "When the exception") || strings.HasPrefix(t, "The following") || strings.HasPrefix(t, "Handler:") || strings.HasPrefix(t, "Recognizer:") || strings.HasPrefix(t, "(elided"):
+		case len(cur) < 4:
+			cur = append(cur, t)
+		}
+	}
+	if in && len(cur) > 0 {
+		out = append(out, strings.Join(cur, "\n  "))
+	}
+	return out
 }

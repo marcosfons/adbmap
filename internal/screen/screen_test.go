@@ -115,3 +115,25 @@ func TestDownscaleAverages(t *testing.T) {
 		t.Fatalf("box average %d, want 100", r)
 	}
 }
+
+func TestLayoutInteractions(t *testing.T) {
+	js := `[{"window-title":"","package":"com.example.shop","type":"APPLICATION","bounds":"[0,0][540,1200]","active":true,"content":[
+{"class":"android.widget.EditText","interactions":["CLICKABLE","FOCUSABLE","EDITABLE"],"bounds":"[24,228][516,312]"},
+{"class":"android.widget.EditText","interactions":["PASSWORD","CLICKABLE","FOCUSABLE","EDITABLE"],"bounds":"[24,312][516,396]"},
+{"class":"android.view.View","content-desc":"Entrar","interactions":["CLICKABLE"],"bounds":"[24,400][516,460]"}]}]`
+	els, _, _, err := ParseLayoutJSON([]byte(js))
+	if err != nil {
+		t.Fatal(err)
+	}
+	els = filter(els)
+	if len(els) != 3 {
+		t.Fatalf("want 3 elements, got %d", len(els))
+	}
+	if !els[0].Editable || els[0].Password || !els[1].Password || !els[2].Clickable || els[2].Kind() != "btn" {
+		t.Errorf("flags not read: %+v", els)
+	}
+	els[0].Hint = "E-mail"
+	if e, _, err := Match(els, "e-mail", 0); err != nil || e.N != 1 {
+		t.Errorf("hint not matched: %v %v", e, err)
+	}
+}

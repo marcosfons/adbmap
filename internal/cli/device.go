@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -173,7 +174,7 @@ func cmdDev(c *ctx) error {
 	if f.Emulator {
 		kind = "emulator"
 	}
-	o.P("hardware %s, soc %s, %s, %d cores %s, kernel %s", kind, firstOf(f.SoC, "?"), f.ABI, f.Cores, f.Clusters, f.Kernel)
+	o.P("hardware %s, soc %s, %s, %s, kernel %s", kind, firstOf(f.SoC, "?"), f.ABI, strings.TrimSpace(fmt.Sprintf("%d cores %s", f.Cores, f.Clusters)), f.Kernel)
 	swap := ""
 	if f.SwapTotal > 0 {
 		swap = fmt.Sprintf(", swap %s used of %s", render.Bytes(f.SwapTotal-f.SwapFree), render.Bytes(f.SwapTotal))
@@ -206,7 +207,7 @@ func cmdDev(c *ctx) error {
 		air = "ON"
 	}
 	o.P("network  airplane mode %s, wifi %s", air, firstOf(f.Wifi, "not connected"))
-	o.P("uptime   %s; in front: %s", render.Dur(f.Uptime), firstOf(f.Focus, "?"))
+	o.P("uptime   %s; in front: %s; log buffer %s", render.Dur(f.Uptime), firstOf(f.Focus, "?"), render.Bytes(f.LogBuffer))
 	if len(f.Top) > 0 {
 		var t []string
 		for _, p := range f.Top {
@@ -289,8 +290,10 @@ func cmdApp(c *ctx) error {
 		if len(a.Denied) > 0 {
 			o.P("denied  %s", strings.Join(a.Denied, " "))
 		}
-		if out, err := device.AppOp(cl, a.Package, "USE_FULL_SCREEN_INTENT", ""); err == nil && strings.TrimSpace(out) != "" {
-			o.P("full-screen intent: %s", strings.Join(strings.Fields(strings.ReplaceAll(out, "\n", "; ")), " "))
+		if out, err := device.AppOp(cl, a.Package, "USE_FULL_SCREEN_INTENT", ""); err == nil {
+			if m := regexp.MustCompile(`USE_FULL_SCREEN_INTENT: (\w+)`).FindStringSubmatch(out); m != nil {
+				o.P("full-screen intent: %s", m[1])
+			}
 		}
 	case "start":
 		took, err := device.Start(cl, a, firstOf(c.flags["activity"], c.projActivity()))
@@ -326,7 +329,7 @@ func cmdApp(c *ctx) error {
 				return err
 			}
 		}
-		c.out.P("%sd %s", verb, strings.Join(c.args[1:], " "))
+		c.out.P("%s %s", map[string]string{"grant": "granted", "revoke": "revoked"}[verb], strings.Join(c.args[1:], " "))
 	case "op":
 		if len(c.args) < 2 {
 			return usage("adbmap app op OP [allow|deny|default] (OP: USE_FULL_SCREEN_INTENT, SYSTEM_ALERT_WINDOW, ...)")

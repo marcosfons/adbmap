@@ -173,8 +173,11 @@ func Scan(cfg *config.Config, paths config.Paths, adbBin string) ([]Item, Usage)
 	for _, a := range avds {
 		for _, s := range a.Snapshots {
 			it := Item{Cat: "avd", Name: a.Name + " snapshot " + s.Name, Path: filepath.Join(a.Dir, "snapshots", s.Name), Regen: true}
+			if s.Name == "default_boot" && cfg.Emulator.Snapshot != "none" && a.HasSnapshot(cfg.Emulator.Snapshot) {
+				it.Unused = "quickboot state saved on exit; adbmap boots from " + cfg.Emulator.Snapshot + " and never saves it"
+			}
 			if a.Running != nil {
-				it.Regen = false
+				it.Regen, it.Unused = false, ""
 			}
 			add(it)
 		}

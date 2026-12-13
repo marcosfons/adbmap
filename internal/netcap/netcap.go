@@ -93,6 +93,10 @@ func InstallCA(c adb.Client) (string, error) {
 		return "", fmt.Errorf("openssl: %w", err)
 	}
 	hash := strings.TrimSpace(strings.Split(string(hashOut), "\n")[0])
+	wasRoot := false
+	if out, err := c.Shell(5*time.Second, "id -u"); err == nil && strings.TrimSpace(out) == "0" {
+		wasRoot = true
+	}
 	if out, err := c.Run(20*time.Second, "root"); err != nil || strings.Contains(string(out), "cannot run as root") {
 		return "", fmt.Errorf("adb root refused: this image has Play Store; use a google_apis image for traffic capture")
 	}
@@ -119,6 +123,12 @@ settings put global private_dns_mode off
 n=0; for pid in $(ls /proc | grep -E '^[0-9]+$'); do [ -s /proc/$pid/cmdline ] || continue; nsenter -t $pid -m -- test -e /apex/com.android.conscrypt/cacerts/` + hash + `.0 2>/dev/null || n=$((n+1)); done
 rm -rf ` + tmp + `; echo missed=$n`
 	out, err := c.Shell(90*time.Second, script)
+	if !wasRoot {
+		// The overlay outlives adbd's restart; a root adbd breaks the Android CLI's screen reader.
+		c.Run(20*time.Second, "unroot")
+		time.Sleep(1500 * time.Millisecond)
+		c.Run(30*time.Second, "wait-for-device")
+	}
 	if err != nil {
 		return "", fmt.Errorf("CA overlay failed: %v", err)
 	}

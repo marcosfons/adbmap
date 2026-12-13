@@ -56,7 +56,13 @@ func (e Element) Kind() string {
 	}
 }
 
-func (e Element) key() string { return e.Kind() + "|" + e.Label() + "|" + e.ID }
+func (e Element) key() string {
+	l := e.Label()
+	if l == "" && e.Hint != "" {
+		l = "(" + e.Hint + ")"
+	}
+	return e.Kind() + "|" + l + "|" + e.ID
+}
 
 type Screen struct {
 	Elements []Element
@@ -72,11 +78,13 @@ func Read(c adb.Client, androidCLI string) (*Screen, error) {
 	start := time.Now()
 	var errs []string
 	if androidCLI != "" {
-		out, err := exec.Command(androidCLI, "layout", "--device="+c.Serial, "--no-idle").CombinedOutput()
+		out, err := runCLI(c, androidCLI, "layout", "--device="+c.Serial, "--no-idle")
 		if err == nil {
 			els, w, h, perr := ParseLayoutJSON(out)
 			if perr == nil {
-				return &Screen{Elements: filter(els), Source: "android-cli", Took: time.Since(start), Width: w, Height: h}, nil
+				els = filter(els)
+				fillHints(c, els)
+				return &Screen{Elements: els, Source: "android-cli", Took: time.Since(start), Width: w, Height: h}, nil
 			}
 			errs = append(errs, "android layout: "+perr.Error())
 		} else {
@@ -100,6 +108,17 @@ func Read(c adb.Client, androidCLI string) (*Screen, error) {
 	}
 	errs = append(errs, "uiautomator: "+err.Error())
 	return nil, fmt.Errorf("could not read the screen: %s", strings.Join(errs, "; "))
+}
+
+// runCLI restarts the Android CLI's on-device helper once when it lost its connection, as it does
+// whenever adbd restarts (adb root, unroot, a reconnected cable).
+func runCLI(c adb.Client, androidCLI string, args ...string) ([]byte, error) {
+	out, err := exec.Command(androidCLI, args...).CombinedOutput()
+	if bytes.Contains(out, []byte("instrumentation server")) {
+		c.Shell(5*time.Second, "am force-stop com.android.cli.interact.instrumentation")
+		out, err = exec.Command(androidCLI, args...).CombinedOutput()
+	}
+	return out, err
 }
 
 var reBounds = regexp.MustCompile(`\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]`)
@@ -159,6 +178,30 @@ func ParseLayoutJSON(b []byte) ([]Element, int, int, error) {
 					Clickable: boolOf(t, "clickable"), Checkable: boolOf(t, "checkable"), Checked: boolOf(t, "checked"),
 					Focused: boolOf(t, "focused"), Scrollable: boolOf(t, "scrollable"), Disabled: boolOf(t, "disabled") || t["enabled"] == false,
 					Editable: boolOf(t, "editable"), Selected: boolOf(t, "selected"), Password: boolOf(t, "password"), LongClick: boolOf(t, "long-clickable"), Bar: bar}
+				if list, ok := t["interactions"].([]any); ok {
+					for _, it := range list {
+						switch it {
+						case "CLICKABLE":
+							e.Clickable = true
+						case "LONG_CLICKABLE":
+							e.LongClick = true
+						case "EDITABLE":
+							e.Editable = true
+						case "PASSWORD":
+							e.Password = true
+						case "CHECKABLE":
+							e.Checkable = true
+						case "CHECKED":
+							e.Checked = true
+						case "SCROLLABLE":
+							e.Scrollable = true
+						case "SELECTED":
+							e.Selected = true
+						case "FOCUSED":
+							e.Focused = true
+						}
+					}
+				}
 				if parseBounds(bs, &e) {
 					els = append(els, e)
 				}
@@ -251,6 +294,69 @@ func filter(els []Element) []Element {
 }
 
 var ShowBars bool
+
+// HintDir keeps the hints uiautomator found, per device and screen position: the Android CLI's
+// layout leaves a field's hint out, and Flutter puts a text field's label there.
+var HintDir string
+
+func fillHints(c adb.Client, els []Element) {
+	var need []int
+	for i, e := range els {
+		if e.Editable && e.Text == "" && e.Desc == "" && e.Hint == "" {
+			need = append(need, i)
+		}
+	}
+	if len(need) == 0 || HintDir == "" {
+		return
+	}
+	path := filepath.Join(HintDir, c.Serial+".json")
+	cache := map[string]string{}
+	if b, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(b, &cache)
+	}
+	key := func(e Element) string { return fmt.Sprintf("%s|%d,%d,%d,%d", e.Package, e.X1, e.Y1, e.X2, e.Y2) }
+	missing := false
+	for _, i := range need {
+		if h, ok := cache[key(els[i])]; ok {
+			els[i].Hint = h
+		} else {
+			missing = true
+		}
+	}
+	if !missing {
+		return
+	}
+	// uiautomator cannot run while the Android CLI's instrumentation holds the accessibility
+	// connection; the CLI starts it again on its next call.
+	out, err := c.Shell(8*time.Second, "am force-stop com.android.cli.interact.instrumentation; f=/data/local/tmp/adbmap-ui.xml; uiautomator dump $f >/dev/null 2>&1; cat $f 2>/dev/null; rm -f $f")
+	if err != nil {
+		return
+	}
+	ui, err := ParseUIAutomator(out)
+	if err != nil {
+		return
+	}
+	for _, i := range need {
+		k := key(els[i])
+		if _, ok := cache[k]; ok {
+			continue
+		}
+		for _, u := range ui {
+			if u.X1 == els[i].X1 && u.Y1 == els[i].Y1 && u.X2 == els[i].X2 && u.Y2 == els[i].Y2 && strings.Contains(u.Class, "EditText") {
+				cache[k] = u.Hint
+				els[i].Hint = u.Hint
+				break
+			}
+		}
+	}
+	if len(cache) > 1000 {
+		cache = map[string]string{}
+	}
+	if b, err := json.Marshal(cache); err == nil {
+		os.MkdirAll(HintDir, 0o755)
+		config.WriteAtomic(path, b)
+	}
+}
 
 // keyboard is set by the last layout read when an input method window was on screen.
 var keyboard bool

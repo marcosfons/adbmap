@@ -7,7 +7,6 @@ import (
 	"image/jpeg"
 	"image/png"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -195,11 +194,11 @@ func Type(c adb.Client, androidCLI, text string, clear int, enter bool) error {
 	if androidCLI == "" {
 		return fmt.Errorf("adb's input cannot type %q (not ASCII) and the Android CLI is not installed", text)
 	}
-	args := []string{"input", "text", "--device=" + c.Serial, text, "focused=true"}
+	args := []string{"input", "text", "--device=" + c.Serial, text, "focused=true,clz=EditText", "--idle-interval=0"}
 	if enter {
 		args = append(args[:2], append([]string{"--submit"}, args[2:]...)...)
 	}
-	out, err := exec.Command(androidCLI, args...).CombinedOutput()
+	out, err := runCLI(c, androidCLI, args...)
 	if err != nil || strings.Contains(string(out), `"status":"`) && !strings.Contains(string(out), `"status":"SUCCESS"`) && !strings.Contains(string(out), `"status":"OK"`) {
 		return fmt.Errorf("android input text: %s", strings.TrimSpace(string(out)))
 	}

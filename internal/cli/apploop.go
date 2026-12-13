@@ -59,6 +59,11 @@ func cmdInstall(c *ctx) error {
 	if err != nil {
 		return err
 	}
+	for _, s := range app.Sessions(c.paths.State) {
+		if s.Serial == cl.Serial && !c.has("force") {
+			return usage("flutter run holds %s on %s: an install kills the app and the run loses it. Dart changes: adbmap reload; native ones: adbmap run --rebuild; or adbmap stop first (--force installs anyway)", s.Package, c.name(cl.Serial))
+		}
+	}
 	apk := ""
 	if len(c.args) > 0 {
 		apk = config.Expand(c.args[0])

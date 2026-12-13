@@ -189,9 +189,15 @@ func Build(p *config.Project, abi string, release, force bool, stateDir string, 
 	if err != nil {
 		return r, fmt.Errorf("build failed after %s:\n%s", r.Took.Round(time.Second), errorLines(buf.String(), 30))
 	}
-	r.APK = newestAPK(outDir, mode, start)
+	dirs := []string{outDir}
+	if p.Kind == "gradle" {
+		// With an injected ABI, as Android Studio deploys, AGP 9 leaves the APK in intermediates;
+		// an up-to-date build rewrites neither.
+		dirs = append(dirs, filepath.Join(p.Root, p.Module, "build", "intermediates", "apk"))
+	}
+	r.APK = newestAPK(dirs, mode)
 	if r.APK == "" {
-		return r, fmt.Errorf("the build passed but no %s APK newer than it is under %s", mode, config.Short(outDir))
+		return r, fmt.Errorf("the build passed but no %s APK is under %s", mode, config.Short(outDir))
 	}
 	fi, _ := os.Stat(r.APK)
 	r.Size = fi.Size()
@@ -220,20 +226,19 @@ func buildArgs(runArgs, extra []string) []string {
 	return out
 }
 
-func newestAPK(dir, mode string, after time.Time) string {
+func newestAPK(dirs []string, mode string) string {
 	best, bestT := "", time.Time{}
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".apk") || !strings.Contains(filepath.Base(p), mode) {
+	for _, dir := range dirs {
+		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".apk") || !strings.Contains(filepath.Base(p), mode) {
+				return nil
+			}
+			fi, err := d.Info()
+			if err == nil && fi.ModTime().After(bestT) {
+				best, bestT = p, fi.ModTime()
+			}
 			return nil
-		}
-		fi, err := d.Info()
-		if err == nil && fi.ModTime().After(bestT) {
-			best, bestT = p, fi.ModTime()
-		}
-		return nil
-	})
-	if bestT.Before(after.Add(-2 * time.Second)) {
-		return ""
+		})
 	}
 	return best
 }
@@ -302,7 +307,7 @@ func Install(c adb.Client, sdk, androidCLI, apk string, reinstall bool) (*Instal
 	if androidCLI != "" && !reinstall {
 		out, err := exec.Command(androidCLI, "install", "--device="+c.Serial, "--apks="+apk).CombinedOutput()
 		if err == nil {
-			r.How, r.Took, r.Detail = "delta (android install)", time.Since(start), lastLine(string(out))
+			r.How, r.Took, r.Detail = "android install", time.Since(start), lastLine(string(out))
 			return r, nil
 		}
 		r.Detail = "android install failed (" + lastLine(string(out)) + "), used adb"

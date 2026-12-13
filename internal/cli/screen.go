@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/marcosfons/adbmap/internal/adb"
+	"github.com/marcosfons/adbmap/internal/app"
 	"github.com/marcosfons/adbmap/internal/device"
 	"github.com/marcosfons/adbmap/internal/logs"
 	"github.com/marcosfons/adbmap/internal/render"
@@ -18,6 +19,7 @@ import (
 
 func (c *ctx) read(cl adb.Client) (*screen.Screen, error) {
 	screen.ShowBars = c.has("all")
+	screen.HintDir = filepath.Join(c.paths.State, "hints")
 	return screen.Read(cl, c.androidCLI())
 }
 
@@ -113,7 +115,6 @@ func (c *ctx) settle(cl adb.Client, max time.Duration) (*screen.Screen, error) {
 		return nil, err
 	}
 	for time.Now().Before(deadline) {
-		time.Sleep(250 * time.Millisecond)
 		cur, err := c.read(cl)
 		if err != nil {
 			return prev, nil
@@ -181,6 +182,15 @@ func (c *ctx) appLog(cl adb.Client, since float64) {
 		}
 	}
 	r := logs.Render(keep, 'W', nil)
+	var dart []string
+	for _, s := range app.Sessions(c.paths.State) {
+		if off, ok := c.runLogs[s.Serial]; ok && s.Serial == cl.Serial {
+			dart = append(dart, app.ErrorsSince(s.Log, off)...)
+		}
+	}
+	for _, e := range dart {
+		c.out.P("flutter error during the step: %s", e)
+	}
 	if r.Total == 0 {
 		return
 	}
@@ -196,7 +206,7 @@ func (c *ctx) appLog(cl adb.Client, since float64) {
 }
 
 // Renderer and driver chatter every app logs on start; adbmap log still shows it.
-var noise = regexp.MustCompile(`^(HWUI|OpenGLRenderer|EGL_emulation|libEGL|Gralloc\d*|AdrenoGLES.*|IntentUtils|ziparchive|ImeTracker|InsetsController|VRI\[.*|BLASTBufferQueue.*)$`)
+var noise = regexp.MustCompile(`^(HWUI|OpenGLRenderer|EGL_emulation|libEGL|Gralloc\d*|AdrenoGLES.*|IntentUtils|ziparchive|ImeTracker|InsetsController|WindowOnBackDispatcher|FrameTracker|VRI\[.*|BLASTBufferQueue.*)$`)
 
 func (c *ctx) tags() []string {
 	if c.proj != nil {
@@ -267,6 +277,7 @@ func cmdType(c *ctx) error {
 	start := time.Now()
 	since := logs.DeviceNow(cl)
 	clear := 0
+	password := false
 	if into := c.flags["into"]; into != "" {
 		e, err := c.target(cl, into)
 		if err != nil {
@@ -278,6 +289,7 @@ func cmdType(c *ctx) error {
 				e = f
 			}
 		}
+		password = e.Password
 		if err := screen.Tap(cl, e.CX(), e.CY()); err != nil {
 			return err
 		}
@@ -292,7 +304,7 @@ func cmdType(c *ctx) error {
 		return err
 	}
 	shown := text
-	if regexp.MustCompile(`(?i)pass|senha|secret|token`).MatchString(c.flags["into"]) {
+	if password || regexp.MustCompile(`(?i)pass|senha|secret|token`).MatchString(c.flags["into"]) {
 		shown = strings.Repeat("*", len([]rune(text)))
 	}
 	return c.step(cl, since, fmt.Sprintf("typed %q", render.Clip(shown, 60)), start)

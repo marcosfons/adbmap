@@ -74,7 +74,7 @@ func cmdEmu(c *ctx) error {
 			return err
 		}
 		o := emu.UpOptions{Window: c.has("window") || c.cfg.Emulator.Window, Cold: c.has("cold"), Wipe: c.has("wipe"), Force: c.has("force"),
-			Snapshot: c.flags["snapshot"], Port: c.num("port", 0), ReadOnly: c.has("read-only")}
+			Snapshot: c.flags["snapshot"], Port: c.num("port", 0), ReadOnly: c.has("read-only"), Extra: c.pass}
 		if c.has("headless") {
 			o.Window = false
 		}
@@ -87,11 +87,14 @@ func cmdEmu(c *ctx) error {
 			return nil
 		}
 		c.out.P("%s up as %s in %s (%s)", a.Name, r.Serial, render.Dur(r.Took), r.Boot)
+		if r.Setup != "" {
+			c.out.P("  %s", r.Setup)
+		}
 		for _, w := range r.Warnings {
 			c.out.P("  emulator: %s", render.Clip(w, 200))
 		}
-		if strings.HasPrefix(r.Boot, "cold (") {
-			c.out.P("  the snapshot did not load; once the device is ready: adbmap emu snap save ready, then boot with --snapshot ready")
+		if strings.HasPrefix(r.Boot, "cold (") && r.Setup == "" {
+			c.out.P("  the snapshot did not load; once the device is ready: adbmap emu snap save %s", c.cfg.Emulator.Snapshot)
 		}
 		c.out.P("log %s", config.Short(r.Log))
 		return nil

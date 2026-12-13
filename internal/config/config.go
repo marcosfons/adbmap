@@ -50,18 +50,21 @@ type Config struct {
 }
 
 type Emulator struct {
-	AVD      string `toml:"avd"`
-	Image    string `toml:"image"`
-	Device   string `toml:"device"`
-	Memory   int    `toml:"memory"`
-	Cores    int    `toml:"cores"`
-	GPU      string `toml:"gpu"`
-	Window   bool   `toml:"window"`
-	Width    int    `toml:"width"`
-	Height   int    `toml:"height"`
-	Density  int    `toml:"density"`
-	Data     string `toml:"data"`
-	MinFreeM int    `toml:"min_free_mb"`
+	AVD        string `toml:"avd"`
+	Image      string `toml:"image"`
+	Device     string `toml:"device"`
+	Memory     int    `toml:"memory"`
+	Cores      int    `toml:"cores"`
+	GPU        string `toml:"gpu"`
+	Window     bool   `toml:"window"`
+	Width      int    `toml:"width"`
+	Height     int    `toml:"height"`
+	Density    int    `toml:"density"`
+	Data       string `toml:"data"`
+	MinFreeM   int    `toml:"min_free_mb"`
+	Snapshot   string `toml:"snapshot"`
+	Animations bool   `toml:"animations"`
+	LogBuffer  string `toml:"log_buffer"`
 }
 
 type Shot struct {
@@ -155,6 +158,12 @@ func (c *Config) defaults() {
 	}
 	if e.Data == "" {
 		e.Data = "6G"
+	}
+	if e.Snapshot == "" {
+		e.Snapshot = "ready"
+	}
+	if e.LogBuffer == "" {
+		e.LogBuffer = "16M"
 	}
 	if e.MinFreeM == 0 {
 		e.MinFreeM = 1024
@@ -351,6 +360,9 @@ const Example = `# ~/.config/adbmap/config.toml (every key is optional)
 # height = 1200
 # density = 240
 # min_free_mb = 1024                    # free host memory kept when starting another emulator
+# snapshot = "ready"                    # booted by emu up; a cold boot is set up for tests and saved as it ("none": never)
+# animations = false                    # window, transition and animator scales at 0 after setup
+# log_buffer = "16M"                    # logcat's ring buffers, so lines survive between adbmap log calls
 
 [shot]
 # width = 540                           # screenshots are scaled to this width unless --full

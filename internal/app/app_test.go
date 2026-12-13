@@ -88,3 +88,40 @@ func TestSummarizeKeepsResultsAndErrors(t *testing.T) {
 		t.Fatalf("%q", s)
 	}
 }
+
+func TestErrorsSince(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "run.log")
+	before := "I/flutter ( 4823): started\n"
+	block := `
+══╡ EXCEPTION CAUGHT BY GESTURE ╞═══════════════════════════════════
+The following StateError was thrown while handling a gesture:
+Bad state: payment failed
+
+When the exception was thrown, this was the stack:
+#0      _CartState.build.<anonymous closure> (package:shop/cart.dart:89:30)
+#1      _InkResponseState.handleTap (package:flutter/src/material/ink_well.dart:1281:21)
+#2      _invoke1 (dart:ui/hooks.dart:457:13)
+Handler: "onTap"
+════════════════════════════════════════════════════════════════════
+Another exception was thrown: Bad state: payment failed
+`
+	if err := os.WriteFile(log, []byte(before+block), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := ErrorsSince(log, int64(len(before)))
+	if len(got) != 2 {
+		t.Fatalf("want 2 errors, got %d: %q", len(got), got)
+	}
+	if !strings.Contains(got[0], "EXCEPTION CAUGHT BY GESTURE") || !strings.Contains(got[0], "Bad state: payment failed") || !strings.Contains(got[0], "package:shop/cart.dart:89") {
+		t.Errorf("first error lacks title, message or app frame: %q", got[0])
+	}
+	if strings.Contains(got[0], "package:flutter/") || strings.Contains(got[0], "Handler:") {
+		t.Errorf("framework frames or handler kept: %q", got[0])
+	}
+	if got[1] != "Another exception was thrown: Bad state: payment failed" {
+		t.Errorf("repeat line: %q", got[1])
+	}
+	if n := ErrorsSince(log, int64(len(before)+len(block))); len(n) != 0 {
+		t.Errorf("nothing after the end, got %q", n)
+	}
+}
