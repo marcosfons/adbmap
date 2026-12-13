@@ -1,0 +1,4 @@
+/adbmap
+*.test
+.DS_Store
+/private/

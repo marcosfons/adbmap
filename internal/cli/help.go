@@ -1,0 +1,62 @@
+package cli
+
+const helpText = `adbmap: Android phones, emulators and apps for agents, one call per step.
+Device: an alias, serial or model word anywhere (adbmap phone ui), -d DEV, or the only one connected.
+App: -p PACKAGE, else the project in this folder, else the app in front.
+
+look      adbmap                     host, tools, every device, emulators, runs, project, storage
+          dev [DEV]                  one device: memory, cpu pressure, storage type and wear, sdcard, battery
+          apps [WORD] [--all]        installed packages
+          app [PKG] [info|start|kill|force-stop|clear --yes|grant P|revoke P|op OP [MODE]]
+screen    ui                         the screen as text: #N kind "label" id @x,y flags
+          tap TARGET                 TARGET: text (accents ignored), #N, id=NAME or x,y; --nth N --long
+          type TEXT [--into T] [--clear] [--enter]
+          key back|home|enter|...    swipe up|down|left|right [--on T] [--times N]
+          wait TEXT [--gone] | wait --log REGEX    [--timeout 15s]
+          shot [NAME] [--full] [--crop T|x,y,w,h] [--width N]   JPEG scaled for a model; Read the path
+          every action waits (--until TEXT, --gone TEXT, or until the screen settles), then prints
+          what changed and the app's warnings and errors from the step
+app loop  run [--rebuild] [-- flutter args]   holds flutter run (Gradle apps: build, install, start)
+          reload | restart | stop | runs      hot reload in about a second; no rebuild
+          build [--release] [--force]         only the device's ABI; skipped when nothing changed
+          install [APK] [--reinstall]         skipped when identical, else a delta install
+logs      log [PKG] [--since 5m|--all] [-l W] [-g RE] [--crash] [-n N]   new lines since your last call
+data      db [PKG] [NAME] ["SELECT ..."]     app SQLite files: list, describe, query a copy
+          bench [PKG] [--secs 20]            cpu, rss, pss, frames and jank, network, storage
+network   net on|off|list|show ID [--ws] [-g RE]   mitmproxy: HTTP and WebSocket messages
+          http on|off|list|show ID|sockets         Dart's own HTTP profile of a held flutter run
+emulators emu [list|up [AVD]|down|snap list|save N|load N|rm N|create|rm AVD --yes]
+          up: --window --cold --wipe --snapshot NAME --force (headless with host GPU by default)
+storage   disk [CATEGORY] [--fresh]          what Android work keeps on disk, and what is unused
+          clean [CATEGORY] [--yes] [--caches] [--schedule weekly|off]
+          sdk [--refresh] | sdk update [ID]  packages, updates, Android CLI and Studio versions
+other     config | prompt | version | --max N (answer size)
+
+Exit 3 means a person must act (plug in, unlock, allow debugging): stop and ask them.
+Output is sized and ends with "(adbmap: N chars, read it whole)": no head, tail or grep needed.
+`
+
+const promptText = "- **`adbmap`**: Android phones, emulators and the app under test, one call per step. Read its\n" +
+	"  whole output (it is sized, ends with \"read it whole\"); never pipe it into head, tail or grep.\n" +
+	"  - Start with `adbmap` (devices, their memory and storage, emulators, runs); `adbmap dev DEV` for one.\n" +
+	"  - Flutter: `adbmap run` once, then `adbmap reload` after each Dart change (about a second).\n" +
+	"    Never `flutter build apk` + `adb install` to try a change; `adbmap run --rebuild` when native\n" +
+	"    files changed (it says so).\n" +
+	"  - Screen as text: `adbmap ui`. Act by what the screen says: `adbmap tap Entrar --until Conversas`,\n" +
+	"    `adbmap type 'ana@x.com' --into E-mail --clear`, `adbmap key back`. Each action waits and\n" +
+	"    prints what changed plus the app's warnings and errors: no sleep, no screenshot to check a tap.\n" +
+	"  - Look only when the look matters: `adbmap shot NAME` (small JPEG; Read the path it prints).\n" +
+	"  - Logs: `adbmap log` (new lines since your last call, stacks folded); never `adb logcat -c`.\n" +
+	"  - Data: `adbmap db` / `adbmap db chat \"SELECT ...\"`; traffic: `adbmap http on` then `adbmap http`;\n" +
+	"    `adbmap bench` for cpu, memory and jank.\n" +
+	"  - `adbmap app kill` (pushes still arrive), not force-stop. Exit 3: a person must act; ask them.\n"
+
+func cmdHelp(c *ctx) error {
+	c.out.Raw(helpText)
+	return nil
+}
+
+func cmdPrompt(c *ctx) error {
+	c.out.Raw(promptText)
+	return nil
+}
