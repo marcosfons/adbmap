@@ -70,8 +70,9 @@ API 37 images require GLES 3.1, so they need ANGLE or a software renderer until 
 
 ## Disk
 
-- An AVD with one snapshot takes about 7 to 11 GB: the snapshot is the guest's RAM (3 GB), the
-  data image grows with what the guest writes and never shrinks when the guest deletes files.
+- A new AVD with its `ready` snapshot takes 5.5 GB: the snapshot is the guest's RAM (2.9 GB) and
+  the data image 2.5 GB. The data image grows with what the guest writes (4.8 GB on an AVD used for
+  weeks, while the guest counted 2.6 GB) and never shrinks when the guest deletes files.
 - `adbmap disk avd` shows each AVD, its snapshots, and the quickboot snapshot adbmap never uses;
   `adbmap clean avd --yes` deletes what is marked unused. `adbmap emu up --wipe` starts the data
   image again from the system image, set up and saved as `ready` in about 35 seconds.
