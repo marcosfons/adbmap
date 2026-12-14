@@ -320,6 +320,15 @@ func cmdApp(c *ctx) error {
 			return err
 		}
 		c.out.P("%s: %s", a.Package, strings.TrimSpace(out))
+	case "uninstall":
+		if !c.has("yes") {
+			return usage("app uninstall removes %s and its data from %s: add --yes", a.Package, c.name(cl.Serial))
+		}
+		out, err := cl.Run(time.Minute, "uninstall", a.Package)
+		if err != nil {
+			return fmt.Errorf("uninstall %s: %s", a.Package, strings.TrimSpace(string(out)))
+		}
+		c.out.P("%s uninstalled from %s", a.Package, c.name(cl.Serial))
 	case "grant", "revoke":
 		if len(c.args) < 2 {
 			return usage("adbmap app %s PERMISSION (CAMERA, POST_NOTIFICATIONS, android.permission.X)", verb)
@@ -344,7 +353,7 @@ func cmdApp(c *ctx) error {
 		}
 		c.out.P("%s", strings.TrimSpace(out))
 	default:
-		return usage("adbmap app [PACKAGE] [info|start|kill|force-stop|clear --yes|grant P|revoke P|op OP [MODE]]")
+		return usage("adbmap app [PACKAGE] [info|start|kill|force-stop|clear --yes|uninstall --yes|grant P|revoke P|op OP [MODE]]")
 	}
 	return nil
 }

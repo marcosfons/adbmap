@@ -38,7 +38,13 @@ func cmdBuild(c *ctx) error {
 
 func (c *ctx) build(p *config.Project, cl adb.Client) error {
 	abi := c.abi(cl)
-	r, err := app.Build(p, abi, c.has("release"), c.has("force"), c.paths.State, c.pass)
+	mode := "debug"
+	for _, m := range []string{"profile", "release"} {
+		if c.has(m) {
+			mode = m
+		}
+	}
+	r, err := app.Build(p, abi, mode, c.has("force"), c.paths.State, c.pass)
 	if err != nil {
 		return err
 	}
@@ -50,7 +56,10 @@ func (c *ctx) build(p *config.Project, cl adb.Client) error {
 	if r.Waited > time.Second {
 		waited = fmt.Sprintf(" after waiting %s for another session's build", render.Dur(r.Waited))
 	}
-	c.out.P("build: %s APK for %s in %s%s: %s", render.Bytes(r.Size), abi, render.Dur(r.Took), waited, config.Short(r.APK))
+	c.out.P("build: %s %s APK for %s in %s%s: %s", render.Bytes(r.Size), mode, abi, render.Dur(r.Took), waited, config.Short(r.APK))
+	if mode != "debug" {
+		c.out.P("install it with adbmap install %s (--reinstall when the app on the device is a debug build: an incremental install can keep the old code)", config.Short(r.APK))
+	}
 	return nil
 }
 
@@ -128,7 +137,11 @@ func cmdRun(c *ctx) error {
 		c.out.P("stopped the previous run")
 	}
 	start := time.Now()
-	s, err := app.Start(c.paths.State, p, cl.Serial, pkg, c.pass, c.dur("timeout", 15*time.Minute))
+	extra := c.pass
+	if c.has("profile") {
+		extra = append([]string{"--profile"}, extra...)
+	}
+	s, err := app.Start(c.paths.State, p, cl.Serial, pkg, extra, c.dur("timeout", 15*time.Minute))
 	if err != nil {
 		return err
 	}
@@ -138,7 +151,11 @@ func cmdRun(c *ctx) error {
 		c.out.P("devtools %s", s.DevTools)
 	}
 	c.out.P("log %s", config.Short(s.Log))
-	c.out.P("next: edit Dart, then adbmap reload (about a second); adbmap restart resets state; adbmap stop ends it")
+	if c.has("profile") {
+		c.out.P("profile build: no hot reload; DevTools above has the CPU profiler and timeline; adbmap stop ends it")
+	} else {
+		c.out.P("next: edit Dart, then adbmap reload (about a second); adbmap restart resets state; adbmap stop ends it")
+	}
 	return nil
 }
 
@@ -172,6 +189,11 @@ func (c *ctx) signal(restart bool) error {
 	s, _, err := c.session()
 	if err != nil {
 		return err
+	}
+	for _, a := range s.Args {
+		if a == "--profile" || a == "--release" {
+			return fmt.Errorf("this flutter run is a %s build, which has no hot reload: adbmap stop, then adbmap run %s again", strings.TrimPrefix(a, "--"), a)
+		}
 	}
 	if ch := app.NativeChanges(s.Root, firstTime(s.Ready, s.Started)); len(ch) > 0 {
 		c.out.P("note: native files changed since the run started (%s); a reload will not apply them: adbmap run --rebuild", strings.Join(ch, ", "))

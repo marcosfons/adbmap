@@ -5,6 +5,21 @@ All notable changes to adbmap. Versions follow [Semantic Versioning](https://sem
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Added
+- `usage`: an app's network traffic from the kernel's counters (native stacks included), split by
+  mobile and Wi-Fi, foreground and background, with `mark` and a delta since it.
+- `set theme|animations|font|size|density`, `gps LAT LNG` on emulators, and `sh COMMAND`.
+- Profile builds: `build --profile`, `run --profile` (reload is refused there), and `startup` with a
+  Flutter app's cold-start timings.
+- `app uninstall --yes`; `emu res W H DPI` and `emu camera webcam0|emulated`, applied at the AVD's
+  next boot with its snapshot remade on its own.
+- docs/emulators.md: traffic notes and gotchas.
+
+### Fixed
+- The emulator's GLES 3.1 warning is no longer repeated on API 36 images, where it does not apply.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

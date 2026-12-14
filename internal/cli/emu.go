@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -171,6 +172,42 @@ func cmdEmu(c *ctx) error {
 		c.out.Raw(out)
 		c.out.P("first boot is cold: adbmap emu up %s", name)
 		return nil
+	case "res":
+		w, e1 := strconv.Atoi(arg(1))
+		h, e2 := strconv.Atoi(arg(2))
+		d, e3 := strconv.Atoi(arg(3))
+		if e1 != nil || e2 != nil || e3 != nil || d == 0 {
+			return usage("adbmap emu res WIDTH HEIGHT DPI [AVD] (540 1200 240 is 360x800 dp; keep dpi near width/3 for 360 dp wide)")
+		}
+		a, err := find(arg(4))
+		if err != nil {
+			return err
+		}
+		if err := emu.SetConfig(a.Name, map[string]string{"hw.lcd.width": arg(1), "hw.lcd.height": arg(2), "hw.lcd.density": arg(3)}); err != nil {
+			return err
+		}
+		c.out.P("%s display %dx%d at %d dpi (%dx%d dp) from its next boot; that boot is cold, set up and saved as %s again", a.Name, w, h, d, w*160/d, h*160/d, c.cfg.Emulator.Snapshot)
+		if a.Running != nil {
+			c.out.P("it runs now: adbmap emu down %s, then adbmap emu up %s", a.Name, a.Name)
+		}
+		return nil
+	case "camera":
+		src := arg(1)
+		if src != "webcam0" && src != "emulated" && src != "virtualscene" && src != "none" {
+			return usage("adbmap emu camera webcam0|emulated|virtualscene|none [AVD] (webcam0: this computer's camera, to scan a real QR code)")
+		}
+		a, err := find(arg(2))
+		if err != nil {
+			return err
+		}
+		if err := emu.SetConfig(a.Name, map[string]string{"hw.camera.back": src}); err != nil {
+			return err
+		}
+		c.out.P("%s back camera %s from its next boot", a.Name, src)
+		if a.Running != nil {
+			c.out.P("it runs now: adbmap emu down %s, then adbmap emu up %s", a.Name, a.Name)
+		}
+		return nil
 	case "rm", "delete":
 		a, err := find(arg(1))
 		if err != nil {
@@ -189,5 +226,5 @@ func cmdEmu(c *ctx) error {
 		c.out.P("deleted %s", a.Name)
 		return nil
 	}
-	return usage("adbmap emu [list|up [AVD] [--window --cold --wipe --snapshot N --force]|down [AVD|--all]|snap list|save N|load N|rm N|create [NAME] [--image ID]|rm AVD --yes]")
+	return usage("adbmap emu [list|up [AVD] [--window --cold --wipe --snapshot N --force]|down [AVD|--all]|snap list|save N|load N|rm N|create [NAME] [--image ID]|res W H DPI [AVD]|camera webcam0|emulated [AVD]|rm AVD --yes]")
 }

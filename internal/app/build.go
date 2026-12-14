@@ -136,10 +136,11 @@ func LastBuild(stateDir, root string) string {
 	return ""
 }
 
-func Build(p *config.Project, abi string, release, force bool, stateDir string, extra []string) (*BuildResult, error) {
-	mode := "debug"
-	if release {
-		mode = "release"
+// Build makes a debug, profile or release APK; profile is AOT like release, so timings are
+// representative, while kReleaseMode stays false.
+func Build(p *config.Project, abi, mode string, force bool, stateDir string, extra []string) (*BuildResult, error) {
+	if mode == "profile" && p.Kind != "flutter" {
+		return nil, fmt.Errorf("profile builds are Flutter's; a Gradle app builds debug or release")
 	}
 	args := buildArgs(p.RunArgs, extra)
 	fp, _ := Fingerprint(p.Root, append([]string{abi, mode}, args...)...)

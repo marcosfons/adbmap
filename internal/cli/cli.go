@@ -20,7 +20,7 @@ import (
 	"github.com/marcosfons/adbmap/internal/screen"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 type exitErr struct {
 	code int
@@ -109,6 +109,12 @@ func init() {
 		"help":    {cmdHelp, false},
 		"version": {cmdVersion, false},
 		"update":  {cmdUpdate, false},
+		"sh":      {cmdShell, true},
+		"shell":   {cmdShell, true},
+		"gps":     {cmdGPS, true},
+		"set":     {cmdSet, true},
+		"usage":   {cmdUsage, true},
+		"startup": {cmdStartup, true},
 	}
 }
 

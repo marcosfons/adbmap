@@ -77,3 +77,30 @@ API 37 images require GLES 3.1, so they need ANGLE or a software renderer until 
   `adbmap clean avd --yes` deletes what is marked unused. `adbmap emu up --wipe` starts the data
   image again from the system image, set up and saved as `ready` in about 35 seconds.
 - System images no AVD uses are marked by `adbmap disk sdk`.
+
+## Traffic
+
+- `dart:io` ignores both the system proxy and the system CA store, so `adbmap net` sees no Dart
+  traffic by default. `adbmap http` reads it from the Dart VM instead, with no proxy. To send
+  Dart traffic through mitmproxy too, an app can install an `HttpOverrides.global` behind a
+  compile-time define that is ANDed with `!kReleaseMode`, and the define can live in a
+  git-excluded `.adbmap.toml` `run_args`, so CI and release scripts never pass it. Never invert it
+  into a disable flag: forgetting to pass that would leave interception on.
+- A profile build (`adbmap build --profile`) is AOT like release, so its timings are
+  representative, while `kReleaseMode` stays false and such a define still works.
+- The guest's proxy setting covers proxy-aware stacks (OkHttp, `HttpURLConnection`), and keeps
+  hostnames in `CONNECT`. Raw sockets that ignore it would need the emulator's own `-http-proxy`,
+  which forces a cold boot and labels flows by IP; adbmap does not do that yet.
+- `10.0.2.2` is the host as the guest sees it; `localhost` in the guest is the guest.
+
+## Gotchas
+
+- Below about 2560 MB of guest RAM, Play Services thrash and cost more than they save.
+- Switching an installed app between debug (JIT) and profile or release (AOT) needs a real
+  uninstall: an incremental install can keep the old `libapp.so`, and the engine dies with
+  "Could not resolve main entrypoint function". `adbmap install APK --reinstall`.
+- Emulator frame times are not a phone's: use them to compare runs, and confirm anything
+  jank-shaped on a phone. GPU-bound work translates least.
+- `adbmap emu camera webcam0` points the back camera at this computer's webcam, so a QR code
+  shown to it can be scanned; `emulated` switches back.
+- Face verification SDKs cannot pass on an emulator: there is no real face. Use a phone.

@@ -330,6 +330,8 @@ func (a *AVD) HasSnapshot(name string) bool {
 
 // The emulator falls back to a cold boot without failing when a snapshot does not load; only
 // its log says so.
+var reGLES = regexp.MustCompile(`API level '(\d+)' requires GLES`)
+
 func bootKind(log string, o UpOptions) (string, []string) {
 	b, _ := os.ReadFile(log)
 	s := string(b)
@@ -349,6 +351,12 @@ func bootKind(log string, o UpOptions) (string, []string) {
 		}
 	}
 	for _, line := range strings.Split(s, "\n") {
+		// The GLES 3.1 warning holds for API 37 images only; docs/emulators.md has the measurements.
+		if m := reGLES.FindStringSubmatch(line); m != nil {
+			if n, _ := strconv.Atoi(m[1]); n < 37 {
+				continue
+			}
+		}
 		if strings.HasPrefix(line, "ERROR") || strings.Contains(line, "requires GLES") || strings.Contains(line, "HVF") && strings.Contains(line, "error") {
 			warn = append(warn, strings.TrimSpace(line))
 		}
@@ -405,11 +413,6 @@ func Create(sdk, name string, cfg config.Emulator) (string, error) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("avdmanager: %v: %s", err, tailStr(string(out), 400))
 	}
-	ini := filepath.Join(AVDHome(), name+".avd", "config.ini")
-	b, err := os.ReadFile(ini)
-	if err != nil {
-		return "", err
-	}
 	set := map[string]string{
 		"avd.id": name, "avd.name": name,
 		"hw.ramSize": strconv.Itoa(cfg.Memory), "hw.cpu.ncore": strconv.Itoa(cfg.Cores), "vm.heapSize": "384",
@@ -418,6 +421,22 @@ func Create(sdk, name string, cfg config.Emulator) (string, error) {
 		"disk.dataPartition.size": cfg.Data, "fastboot.forceColdBoot": "no", "hw.keyboard": "yes",
 		"hw.audioInput": "no", "hw.audioOutput": "no", "hw.gps": "yes", "hw.camera.back": "emulated", "hw.camera.front": "emulated",
 		"runtime.network.speed": "full", "runtime.network.latency": "none", "hw.mainKeys": "no",
+	}
+	if err := SetConfig(name, set); err != nil {
+		return "", err
+	}
+	log.WriteString(fmt.Sprintf("created %s: %s, %d MB, %d cores, %dx%d@%d (%dx%d dp)\n", name, cfg.Image, cfg.Memory, cfg.Cores,
+		cfg.Width, cfg.Height, cfg.Density, cfg.Width*160/cfg.Density, cfg.Height*160/cfg.Density))
+	return log.String(), nil
+}
+
+// SetConfig writes keys into an AVD's config.ini; the emulator reads it at the next boot, and a
+// snapshot saved with other hardware then fails to load, so that boot is cold.
+func SetConfig(name string, set map[string]string) error {
+	ini := filepath.Join(AVDHome(), name+".avd", "config.ini")
+	b, err := os.ReadFile(ini)
+	if err != nil {
+		return err
 	}
 	var lines []string
 	seen := map[string]bool{}
@@ -444,12 +463,7 @@ func Create(sdk, name string, cfg config.Emulator) (string, error) {
 		}
 	}
 	sort.Strings(lines)
-	if err := os.WriteFile(ini, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
-		return "", err
-	}
-	log.WriteString(fmt.Sprintf("created %s: %s, %d MB, %d cores, %dx%d@%d (%dx%d dp)\n", name, cfg.Image, cfg.Memory, cfg.Cores,
-		cfg.Width, cfg.Height, cfg.Density, cfg.Width*160/cfg.Density, cfg.Height*160/cfg.Density))
-	return log.String(), nil
+	return os.WriteFile(ini, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }
 
 func freePort(adbBin string) int {

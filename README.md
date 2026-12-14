@@ -78,7 +78,9 @@ Reloaded 1 of 1051 libraries in 222ms (compile: 16 ms, reload: 97 ms, reassemble
 - **Data and traffic.** `adbmap db` lists an app's SQLite files and describes or queries a consistent
   copy; `adbmap http` reads Dart's own HTTP and socket profile through the VM service (no proxy);
   `adbmap net` runs mitmproxy with the CA installed on emulators and logs HTTP and WebSocket messages;
-  `adbmap bench` samples CPU, memory, frames and jank, network and storage.
+  `adbmap usage` shows what an app cost in data, native traffic included, by mobile and Wi-Fi;
+  `adbmap bench` samples CPU, memory, frames and jank, network and storage; `adbmap startup` times a
+  Flutter app's cold start from a profile build.
 - **Emulators that boot in 3 seconds.** Headless with the host GPU, several at once, a RAM check before
   each start, set up for tests once (animations off, awake, no autofill popups, a 16 MB log buffer)
   and booted from that snapshot. [docs/emulators.md](docs/emulators.md) has the measurements behind
@@ -150,6 +152,7 @@ adbmap reload                  # after each Dart change
 adbmap log                     # what the app logged since the last call
 adbmap shot checkout           # only when the look matters
 adbmap watch                   # a window for the person, closed with adbmap watch stop
+adbmap set theme dark          # also animations, font, size, density; adbmap gps LAT LNG
 ```
 
 ## Teach your agent

@@ -79,7 +79,11 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
   runtime errors from the VM service.
 - **F5 [done]** `app kill` (background, then what the system does: pushes still arrive), `force-stop`
   named as what it is.
-- **F6 [done]** App facts, permissions granted and denied, grant and revoke, app ops, clear (with --yes).
+- **F6 [done]** App facts, permissions granted and denied, grant and revoke, app ops, clear and
+  uninstall (each with --yes).
+- **F7 [done]** Profile builds (`build --profile`, `run --profile`, where reload is refused) and
+  `startup`: a Flutter app's cold-start timings from `--trace-startup`.
+- **F8 [done]** `sh COMMAND`: an adb shell command on the named device, output capped.
 
 ## 4. Logs and evidence
 
@@ -105,19 +109,25 @@ some of it works (what is missing follows), **[improve]** works but is bad in a 
   only, with what it cannot see said. Improve: Chrome keeps its own root store and refuses the CA
   (seen as NET::ERR_CERT_AUTHORITY_INVALID); a user-store copy would cover it.
 - **N2 [done]** `http on|off|list|show|sockets`: dart:io's HTTP and socket profiles of a held run.
+- **N3 [missing]** The emulator's own `-http-proxy` for raw sockets that ignore the guest proxy (it
+  forces a cold boot and labels flows by IP).
 
 ## 6. Device conditions
 
 - **C1 [missing]** Wi-Fi, mobile data, airplane mode with a restore deadline.
-- **C2 [missing]** Doze, lock and unlock, theme, font scale, display size, locale, animation scales,
-  each undone at the end.
-- **C3 [missing]** Data usage per uid with mark and diff.
+- **C2 [partial]** `set theme`, `set animations`, `set font`, `set size`, `set density`. Missing:
+  locale, doze, lock and unlock, and undoing each at the end.
+- **C3 [done]** `usage`: an app's traffic from the kernel's counters, native stacks included, split by
+  mobile and Wi-Fi, foreground and background; `mark` and the delta with a per-minute rate; a reboot
+  since the mark is said.
 - **C4 [missing]** Notifications posted by the app, and acting on their buttons.
-- **C5 [missing]** Mock location, the emulator's webcam camera.
+- **C5 [partial]** `gps LAT LNG` on emulators, `emu camera webcam0` to scan a real QR code. Missing:
+  a mock location on phones.
 
 ## 7. Emulators
 
-- **E1 [done]** `emu create` from the config's spec (display in dp, RAM, cores, persistent userdata).
+- **E1 [done]** `emu create` from the config's spec (display in dp, RAM, cores, persistent userdata);
+  `emu res` and `emu camera` change an AVD from its next boot, the snapshot remade on its own.
 - **E2 [done]** Named snapshots (save, load, list, rm), `up --snapshot NAME` that never saves over it,
   and the boot kind read from the emulator's log. `up` boots from the config's snapshot (`ready`); a
   cold boot sets the guest up for tests (animations off, awake, no verifier, autofill or spell
